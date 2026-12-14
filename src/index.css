@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --bg-void: #05070a;
+  --surface-glass: rgba(9, 13, 19, 0.78);
+  --border-hairline: rgba(248, 250, 252, 0.14);
+  --ink-primary: #f8fafc;
+  --ink-muted: #94a3b8;
+  --accent-cyan: #22d3ee;
+  --accent-emerald: #2ed39a;
+  --accent-amber: #f59e0b;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-void);
+    color: var(--ink-primary);
+    font-family: "Archivo", -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: auto;
+    overscroll-behavior: none;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-void);
+    color: var(--ink-primary);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Archivo", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-spec {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Studio radial backdrop behind transparent WebGL canvas */
+.studio-backdrop {
+  background:
+    radial-gradient(65% 60% at 62% 48%, rgba(28, 42, 60, 0.3) 0%, rgba(9, 13, 20, 0.62) 52%, #05070a 100%),
+    radial-gradient(40% 40% at 20% 84%, rgba(34, 211, 238, 0.05) 0%, transparent 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
