@@ -99,7 +99,7 @@ function createMorphingShellMaterial(microGrainTex, titaniumTex) {
   return mat;
 }
 
-function CalloutPin({ innerRef, label, detail, align = 'top' }) {
+function CalloutPin({ innerRef, label, detail, align = 'top', stemClass = 'h-4' }) {
   const isTop = align === 'top';
   return (
     <div
@@ -108,26 +108,26 @@ function CalloutPin({ innerRef, label, detail, align = 'top' }) {
       className="pointer-events-none select-none flex flex-col items-center whitespace-nowrap transition-none"
     >
       {isTop && (
-        <div className="mb-1.5 rounded-lg border border-white/20 bg-[#05070A]/90 px-3 py-1.5 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
-          <div className="font-display text-[11px] font-semibold tracking-[-0.01em] text-[#F8FAFC]">
+        <div className="mb-1 rounded-lg border border-white/20 bg-[#05070A]/90 px-2 py-1 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)] sm:mb-1.5 sm:px-3 sm:py-1.5">
+          <div className="font-display text-[10px] font-semibold tracking-[-0.01em] text-[#F8FAFC] sm:text-[11px]">
             {label}
           </div>
           {detail && (
-            <div className="font-mono-spec text-[10px] text-[#94A3B8]">{detail}</div>
+            <div className="font-mono-spec text-[9px] text-[#94A3B8] sm:text-[10px]">{detail}</div>
           )}
         </div>
       )}
       <div className={`flex flex-col items-center ${isTop ? '' : 'flex-col-reverse'}`}>
-        <span className="h-4 w-px bg-gradient-to-b from-cyan-300/85 to-emerald-400/25" />
+        <span className={`${stemClass} w-px bg-gradient-to-b from-cyan-300/85 to-emerald-400/25`} />
         <span className="h-2 w-2 rounded-full border border-cyan-200 bg-[#2ED39A] shadow-[0_0_10px_#2ED39A]" />
       </div>
       {!isTop && (
-        <div className="mt-1.5 rounded-lg border border-white/20 bg-[#05070A]/90 px-3 py-1.5 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
-          <div className="font-display text-[11px] font-semibold tracking-[-0.01em] text-[#F8FAFC]">
+        <div className="mt-1 rounded-lg border border-white/20 bg-[#05070A]/90 px-2 py-1 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)] sm:mt-1.5 sm:px-3 sm:py-1.5">
+          <div className="font-display text-[10px] font-semibold tracking-[-0.01em] text-[#F8FAFC] sm:text-[11px]">
             {label}
           </div>
           {detail && (
-            <div className="font-mono-spec text-[10px] text-[#94A3B8]">{detail}</div>
+            <div className="font-mono-spec text-[9px] text-[#94A3B8] sm:text-[10px]">{detail}</div>
           )}
         </div>
       )}
@@ -550,9 +550,12 @@ export default function EarphoneArtifact({ scrollStateRef, reducedMotion, htmlPo
 
     // 3. Root position shift, slow idle rotation, and pointer-driven magnetic tilt parallax
     if (rootRef.current) {
+      const isMobile = state.size.width < 768;
+      const targetOffsetX = isMobile ? s.modelOffsetX * 0.12 : s.modelOffsetX;
+      const baseOffsetY = isMobile ? 0.36 : 0.28;
       const floatY = reducedMotion ? 0 : Math.sin(t * 1.15) * 0.03;
-      rootRef.current.position.y = THREE.MathUtils.damp(rootRef.current.position.y, 0.28 + floatY, 6, delta);
-      rootRef.current.position.x = THREE.MathUtils.damp(rootRef.current.position.x, s.modelOffsetX, 5.5, delta);
+      rootRef.current.position.y = THREE.MathUtils.damp(rootRef.current.position.y, baseOffsetY + floatY, 6, delta);
+      rootRef.current.position.x = THREE.MathUtils.damp(rootRef.current.position.x, targetOffsetX, 5.5, delta);
 
       if (!s.freeOrbit) {
         const ptrStrength = s.pointerWeight;
@@ -752,7 +755,7 @@ export default function EarphoneArtifact({ scrollStateRef, reducedMotion, htmlPo
         </group>
 
         <Html
-          position={[0, 0.42, 0]}
+          position={[0.06, 0.56, 0]}
           center
           portal={htmlPortalRef}
           style={{ pointerEvents: 'none' }}
@@ -762,6 +765,7 @@ export default function EarphoneArtifact({ scrollStateRef, reducedMotion, htmlPo
             label="H2 Neural PCB"
             detail="6-layer gold interconnect"
             align="top"
+            stemClass="h-6 sm:h-7"
           />
         </Html>
       </group>
@@ -871,7 +875,7 @@ export default function EarphoneArtifact({ scrollStateRef, reducedMotion, htmlPo
         </mesh>
 
         <Html
-          position={[0.04, 0.42, 0]}
+          position={[-0.08, 0.36, 0]}
           center
           portal={htmlPortalRef}
           style={{ pointerEvents: 'none' }}
@@ -881,6 +885,7 @@ export default function EarphoneArtifact({ scrollStateRef, reducedMotion, htmlPo
             label="11mm Titanium Driver"
             detail="N52 ring & copper coil"
             align="top"
+            stemClass="h-3 sm:h-4"
           />
         </Html>
       </group>

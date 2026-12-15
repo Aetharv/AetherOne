@@ -28,6 +28,9 @@ const HERO_POSE = {
   targetX: -0.16,
   targetY: -0.05,
   targetZ: 0,
+  atmoCore: '#122642',
+  atmoMid: '#081223',
+  atmoEdge: '#04070e',
 };
 
 const EXPLODED_POSE = {
@@ -63,12 +66,15 @@ export default function App() {
   const lenisRef = useRef(null);
   const progressBarRef = useRef(null);
   const explodeOverrideRef = useRef(null);
+  const overrideSectionRef = useRef(null);
   const finishOverrideRef = useRef(null);
   const scrollProxyRef = useRef({ ...HERO_POSE });
 
   const scrollStateRef = useRef({
     ...HERO_POSE,
     freeOrbit: false,
+    scrollVelocity: 0,
+    scrollProgress: 0,
   });
 
   useEffect(() => {
@@ -81,6 +87,12 @@ export default function App() {
 
   useEffect(() => {
     scrollStateRef.current.freeOrbit = freeOrbit;
+    if (!freeOrbit) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setFreeOrbit(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [freeOrbit]);
 
   useEffect(() => {
@@ -136,7 +148,10 @@ export default function App() {
     });
     lenisRef.current = lenis;
 
-    lenis.on('scroll', ScrollTrigger.update);
+    lenis.on('scroll', (e) => {
+      scrollStateRef.current.scrollVelocity = Math.abs(e.velocity || 0);
+      ScrollTrigger.update();
+    });
 
     const onTick = (time) => {
       lenis.raf(time * 1000);
@@ -182,6 +197,9 @@ export default function App() {
           target.targetZ = proxy.targetZ;
         }
         target.tiMix = finishOverrideRef.current !== null ? finishOverrideRef.current : proxy.tiMix;
+        target.atmoCore = proxy.atmoCore;
+        target.atmoMid = proxy.atmoMid;
+        target.atmoEdge = proxy.atmoEdge;
       };
 
       const tl = gsap.timeline({
@@ -191,6 +209,7 @@ export default function App() {
           end: 'bottom bottom',
           scrub: 1,
           onUpdate: (self) => {
+            scrollStateRef.current.scrollProgress = self.progress;
             if (progressBarRef.current) {
               progressBarRef.current.style.transform = `scaleX(${self.progress.toFixed(4)})`;
             }
@@ -199,12 +218,15 @@ export default function App() {
         onUpdate: syncToState,
       });
 
-      // Segment 1: #hero (t=0) -> #deconstruct (t=1) in 35-40 deg 3/4 isometric angle
+      // Segment 1: #hero (t=0) -> #deconstruct (t=1) in 35-40 deg 3/4 isometric angle + CAD blueprint indigo
       tl.to(
         proxy,
         {
           explode: 1,
           tiMix: 0,
+          atmoCore: '#1b2c78',
+          atmoMid: '#0c143a',
+          atmoEdge: '#040614',
           ...EXPLODED_POSE,
           duration: 1,
           ease: 'power2.inOut',
@@ -220,7 +242,7 @@ export default function App() {
         0.55
       );
 
-      // Segment 2: #deconstruct (t=1) -> #materials (t=2)
+      // Segment 2: #deconstruct (t=1) -> #materials (t=2) + Warm metallic bronze-charcoal
       tl.to(
         proxy,
         {
@@ -235,22 +257,25 @@ export default function App() {
           explode: 0,
           tiMix: 1,
           pointerWeight: 0.25,
-          modelOffsetX: 0.14,
-          yawOffset: -0.32,
-          pitchOffset: 0.18,
-          camX: 1.35,
-          camY: 0.32,
-          camZ: 1.68,
-          targetX: 0.02,
-          targetY: 0.02,
-          targetZ: -0.14,
+          modelOffsetX: 0.44,
+          yawOffset: -0.26,
+          pitchOffset: 0.14,
+          camX: 1.98,
+          camY: 0.36,
+          camZ: 2.58,
+          targetX: -0.34,
+          targetY: -0.22,
+          targetZ: -0.1,
+          atmoCore: '#3b2414',
+          atmoMid: '#18100b',
+          atmoEdge: '#060505',
           duration: 1,
           ease: 'power2.inOut',
         },
         1.0
       );
 
-      // Segment 3: #materials (t=2) -> #specs (t=3)
+      // Segment 3: #materials (t=2) -> #specs (t=3) + Stark obsidian
       tl.to(
         proxy,
         {
@@ -267,22 +292,32 @@ export default function App() {
           targetX: -0.4,
           targetY: -0.05,
           targetZ: 0.0,
+          atmoCore: '#11141a',
+          atmoMid: '#07080b',
+          atmoEdge: '#020304',
           duration: 1,
           ease: 'power2.inOut',
         },
         2.0
       );
 
-      // Active section indicator triggers
+      // Active section indicator triggers & natural clearing of on-demand Exploded View when scrolling away
       SECTIONS.forEach((sec, index) => {
         const el = document.getElementById(sec.id);
         if (!el) return;
+        const onSectionChange = () => {
+          setActiveSection(index);
+          if (overrideSectionRef.current !== null && overrideSectionRef.current !== index) {
+            overrideSectionRef.current = null;
+            setExplodeOverride(null);
+          }
+        };
         ScrollTrigger.create({
           trigger: el,
           start: 'top center',
           end: 'bottom center',
-          onEnter: () => setActiveSection(index),
-          onEnterBack: () => setActiveSection(index),
+          onEnter: onSectionChange,
+          onEnterBack: onSectionChange,
         });
       });
     });
@@ -299,6 +334,7 @@ export default function App() {
     const el = document.getElementById(id);
     if (!el) return;
     if (freeOrbit) setFreeOrbit(false);
+    overrideSectionRef.current = null;
     setExplodeOverride(null);
     if (lenisRef.current) {
       lenisRef.current.scrollTo(el, { duration: reducedMotion ? 0 : 1.1 });
@@ -312,6 +348,7 @@ export default function App() {
   const activeFinish = finishOverride !== null ? finishOverride : activeSection >= 2 ? 1 : 0;
 
   const toggleExploded = () => {
+    overrideSectionRef.current = activeSection;
     setExplodeOverride((prev) => {
       if (prev !== null) return !prev;
       return !isExploded;
@@ -344,14 +381,14 @@ export default function App() {
       </ErrorBoundary>
 
       {/* Top Navigation & Interactive Studio Pill (wrapper pointer-events-none) */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-3 sm:px-10">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-10 sm:pt-5">
         <button
           type="button"
           onClick={() => scrollToSection('hero')}
-          className="pointer-events-auto flex items-center gap-3 rounded-lg px-1 py-0.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-lg px-1 py-0.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-3"
         >
           <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]" />
-          <span className="font-display text-sm font-semibold tracking-[-0.02em] text-[#F8FAFC]">
+          <span className="font-display text-xs font-semibold tracking-[-0.02em] text-[#F8FAFC] sm:text-sm">
             Aether One
           </span>
           <span className="hidden font-mono-spec text-[11px] text-[#94A3B8] sm:inline">
@@ -360,12 +397,12 @@ export default function App() {
         </button>
 
         {/* Top-Right Interactive Pill: Exploded View + Finish Switcher + Free Orbit */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border border-white/15 bg-[#090D13]/82 p-1 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+        <div className="pointer-events-auto flex flex-nowrap items-center gap-0.5 rounded-full border border-white/15 bg-[#090D13]/84 p-1 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.45)] sm:gap-1">
           <button
             type="button"
             onClick={toggleExploded}
             aria-pressed={isExploded}
-            className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono-spec text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-[11px] ${
               isExploded
                 ? 'bg-[#2ED39A]/18 text-[#2ED39A]'
                 : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -376,15 +413,16 @@ export default function App() {
                 isExploded ? 'bg-[#2ED39A] shadow-[0_0_8px_#2ED39A]' : 'bg-white/30'
               }`}
             />
-            Exploded View
+            <span className="hidden sm:inline">Exploded View</span>
+            <span className="sm:hidden">Explode</span>
           </button>
 
-          <span className="h-4 w-px bg-white/12" aria-hidden="true" />
+          <span className="hidden h-4 w-px bg-white/12 sm:block" aria-hidden="true" />
 
           <div role="group" aria-label="Housing finish" className="flex items-center gap-0.5">
             {[
-              { label: 'Carbon Stealth', value: 0, dot: 'bg-slate-400' },
-              { label: 'Raw Titanium', value: 1, dot: 'bg-amber-300' },
+              { label: 'Carbon Stealth', short: 'Carbon', value: 0, dot: 'bg-slate-400' },
+              { label: 'Raw Titanium', short: 'Ti', value: 1, dot: 'bg-amber-300' },
             ].map((fin) => {
               const selected = activeFinish === fin.value;
               return (
@@ -393,7 +431,7 @@ export default function App() {
                   type="button"
                   onClick={() => setFinishOverride(fin.value)}
                   aria-pressed={selected}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono-spec text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px] ${
                     selected
                       ? 'bg-white/14 text-[#F8FAFC]'
                       : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -401,21 +439,19 @@ export default function App() {
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${fin.dot}`} />
                   <span className="hidden sm:inline">{fin.label}</span>
-                  <span className="sm:hidden">
-                    {fin.value === 0 ? 'Carbon' : 'Titanium'}
-                  </span>
+                  <span className="sm:hidden">{fin.short}</span>
                 </button>
               );
             })}
           </div>
 
-          <span className="h-4 w-px bg-white/12" aria-hidden="true" />
+          <span className="hidden h-4 w-px bg-white/12 sm:block" aria-hidden="true" />
 
           <button
             type="button"
             onClick={() => setFreeOrbit((v) => !v)}
             aria-pressed={freeOrbit}
-            className={`rounded-full px-3 py-1.5 font-mono-spec text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:px-3 sm:py-1.5 sm:text-[11px] ${
               freeOrbit
                 ? 'bg-cyan-400/20 text-cyan-300'
                 : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -425,6 +461,53 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Free-Orbit Hint Pill */}
+      {freeOrbit && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-cyan-400/30 bg-[#090D13]/88 px-4 py-2 font-mono-spec text-[11px] text-[#CBD5E1] backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
+            <span>Drag to orbit · Scroll to zoom</span>
+            <button
+              type="button"
+              onClick={() => setFreeOrbit(false)}
+              className="rounded-full bg-cyan-400/18 px-2.5 py-0.5 text-cyan-300 hover:bg-cyan-400/28 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              Esc to exit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Section Indicator Dots */}
+      {!freeOrbit && (
+        <nav
+          aria-label="Mobile section navigation"
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center md:hidden"
+        >
+          <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#090D13]/80 px-3.5 py-1.5 backdrop-blur-md">
+            {SECTIONS.map((sec, index) => {
+              const isActive = activeSection === index;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  aria-label={`Jump to ${sec.label}`}
+                  onClick={() => scrollToSection(sec.id)}
+                  className="p-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-full"
+                >
+                  <span
+                    className={`block rounded-full transition-all duration-200 ${
+                      isActive
+                        ? 'h-2 w-5 bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                        : 'h-1.5 w-1.5 bg-white/30'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       {/* Right-Edge Section Rail (pointer-events-none wrapper) */}
       <nav
@@ -526,26 +609,30 @@ export default function App() {
         {/* Section 3 (#materials) */}
         <section
           id="materials"
-          className="pointer-events-none flex h-screen items-end justify-start px-6 pb-16 pt-24 sm:px-10 lg:items-center lg:pb-0"
+          className="pointer-events-none flex h-screen items-end justify-start px-6 pb-14 pt-24 sm:px-10 lg:items-center lg:pb-0"
         >
-          <article className="pointer-events-auto max-w-sm rounded-2xl border border-white/15 bg-[#090D13]/82 p-6 backdrop-blur-xl">
+          <article className="pointer-events-auto max-w-xs sm:max-w-sm rounded-2xl border border-white/15 bg-[#090D13]/82 p-5 sm:p-6 backdrop-blur-xl">
             <div className="font-mono-spec text-[11px] text-[#94A3B8]">
               03 / Surface Metallurgy
             </div>
-            <h2 className="mt-2 font-display text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
+            <h2 className="mt-2 font-display text-xl sm:text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
               Carbon Stealth to Raw Titanium
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#CBD5E1]">
+            <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-[#CBD5E1]">
               Continuous shader transition from satin-matte charcoal polycarbonate to machined Grade 5 brushed titanium under dual cyan and amber rim strobes.
             </p>
-            <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-white/12 pt-4 font-mono-spec text-xs tabular-nums">
+            <dl className="mt-4 sm:mt-5 grid grid-cols-2 gap-3 border-t border-white/12 pt-3.5 sm:pt-4 font-mono-spec text-xs tabular-nums">
               <div>
                 <dt className="text-[10px] text-[#94A3B8]">Metalness</dt>
-                <dd className="mt-0.5 text-[#F8FAFC]">0.92</dd>
+                <dd className="mt-0.5 text-[#F8FAFC]">
+                  {activeFinish === 0 ? '0.18' : '0.92'}
+                </dd>
               </div>
               <div>
                 <dt className="text-[10px] text-[#94A3B8]">Roughness</dt>
-                <dd className="mt-0.5 text-[#F8FAFC]">0.22</dd>
+                <dd className="mt-0.5 text-[#F8FAFC]">
+                  {activeFinish === 0 ? '0.34' : '0.22'}
+                </dd>
               </div>
             </dl>
           </article>
@@ -554,50 +641,63 @@ export default function App() {
         {/* Section 4 (#specs) */}
         <section
           id="specs"
-          className="pointer-events-none flex h-screen items-center px-6 py-20 sm:px-10"
+          className="pointer-events-none flex h-screen items-end px-4 pb-14 pt-20 sm:px-10 lg:items-center lg:py-20"
         >
-          <div className="pointer-events-auto w-full max-w-sm lg:max-w-md rounded-2xl border border-white/16 bg-[#090D13]/82 p-6 lg:p-7 backdrop-blur-2xl shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+          <div className="pointer-events-auto w-full max-w-sm lg:max-w-md rounded-2xl border border-white/16 bg-[#090D13]/82 p-5 sm:p-6 lg:p-7 backdrop-blur-2xl shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
             <div className="flex items-baseline justify-between gap-4">
               <div>
                 <div className="font-mono-spec text-[11px] text-[#94A3B8]">
                   04 / Technical Sheet
                 </div>
-                <h2 className="mt-1 font-display text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
+                <h2 className="mt-1 font-display text-xl sm:text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
                   Aether One
                 </h2>
               </div>
-              <span className="font-mono-spec text-xl font-medium text-[#F8FAFC] tabular-nums">
+              <span className="font-mono-spec text-lg sm:text-xl font-medium text-[#F8FAFC] tabular-nums">
                 $390
               </span>
             </div>
 
-            <dl className="mt-5 divide-y divide-white/10 border-y border-white/14">
-              {SPEC_ROWS.map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-4 py-2.5 text-xs">
-                  <dt className="font-mono-spec text-[11px] text-[#94A3B8]">{row.label}</dt>
-                  <dd className="font-mono-spec text-[11px] font-medium text-[#F8FAFC] text-right tabular-nums">
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
+            <dl className="mt-4 sm:mt-5 divide-y divide-white/10 border-y border-white/14">
+              {SPEC_ROWS.map((row) => {
+                const displayVal =
+                  row.label === 'Enclosure'
+                    ? activeFinish === 0
+                      ? 'Satin-matte Carbon Stealth'
+                      : 'Brushed Grade 5 Titanium'
+                    : row.value;
+                return (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between gap-3 py-2 sm:py-2.5 text-xs"
+                  >
+                    <dt className="shrink-0 whitespace-nowrap font-mono-spec text-[10px] sm:text-[11px] text-[#94A3B8]">
+                      {row.label}
+                    </dt>
+                    <dd className="font-mono-spec text-[10px] sm:text-[11px] font-medium text-[#F8FAFC] text-right tabular-nums">
+                      {displayVal}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
 
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-5 sm:mt-6 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setReserved((r) => !r)}
-                className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold tracking-[-0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`flex-1 rounded-full px-4 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-semibold tracking-[-0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   reserved
                     ? 'bg-[#2ED39A] text-[#05070A]'
                     : 'bg-[#F8FAFC] text-[#05070A] hover:bg-white'
                 }`}
               >
-                {reserved ? 'Batch 01 Reserved' : 'Pre-order Batch 01'}
+                {reserved ? 'Reserved · #A1-0482' : 'Pre-order Batch 01'}
               </button>
               <button
                 type="button"
                 onClick={() => setFreeOrbit(true)}
-                className="rounded-full border border-white/20 bg-white/5 px-4 py-3 font-mono-spec text-xs text-[#F8FAFC] transition-colors hover:border-white/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="rounded-full border border-white/20 bg-white/5 px-3.5 py-2.5 sm:px-4 sm:py-3 font-mono-spec text-[11px] sm:text-xs text-[#F8FAFC] transition-colors hover:border-white/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 Inspect 3D
               </button>

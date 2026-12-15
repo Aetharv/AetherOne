@@ -4,8 +4,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import EarphoneArtifact from './EarphoneArtifact';
+import StudioBackdrop from '../components/StudioBackdrop';
+import AcousticHalo3D from '../components/AcousticHalo3D';
 
-function CameraRig({ scrollStateRef, freeOrbit }) {
+function CameraRig({ scrollStateRef, freeOrbit, controlsRef }) {
   const { camera, size } = useThree();
   const targetVec = useMemo(() => new THREE.Vector3(), []);
   const desiredPos = useMemo(() => new THREE.Vector3(), []);
@@ -13,12 +15,14 @@ function CameraRig({ scrollStateRef, freeOrbit }) {
   useFrame((_, delta) => {
     if (freeOrbit) return;
     const s = scrollStateRef.current;
+    const isMobile = size.width < 768;
     const aspect = size.width / Math.max(1, size.height);
-    const narrowFactor = THREE.MathUtils.clamp(1.42 / aspect, 1.0, 1.52);
-    const explodePull = (1 + s.explode * 0.34) * narrowFactor;
+    const narrowFactor = THREE.MathUtils.clamp(1.46 / aspect, 1.0, isMobile ? 2.22 : 1.52);
+    const explodePull = (1 + s.explode * (isMobile ? 0.44 : 0.34)) * narrowFactor;
 
+    const camBaseX = isMobile ? s.camX * 0.85 : s.camX;
     desiredPos.set(
-      s.camX * explodePull,
+      camBaseX * explodePull,
       s.camY * (1 + s.explode * 0.12),
       s.camZ * explodePull
     );
@@ -26,8 +30,15 @@ function CameraRig({ scrollStateRef, freeOrbit }) {
     camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPos.y, 5.0, delta);
     camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPos.z, 5.0, delta);
 
-    targetVec.set(s.targetX, s.targetY - s.explode * 0.16, s.targetZ ?? 0);
+    const effTargetX = isMobile ? 0 : s.targetX;
+    const effTargetY = isMobile ? -0.54 - s.explode * 0.1 : s.targetY - s.explode * 0.16;
+    targetVec.set(effTargetX, effTargetY, s.targetZ ?? 0);
     camera.lookAt(targetVec);
+
+    if (controlsRef.current) {
+      controlsRef.current.target.copy(targetVec);
+      controlsRef.current.update();
+    }
   });
 
   return null;
@@ -99,26 +110,32 @@ export default function SceneCanvas({ scrollStateRef, freeOrbit, reducedMotion }
   const htmlPortalRef = useRef(null);
 
   return (
-    <div className="studio-backdrop fixed inset-0 z-0 h-screen w-screen">
+    <div className="fixed inset-0 z-0 h-screen w-screen bg-[#05070A]">
+      <StudioBackdrop scrollStateRef={scrollStateRef} reducedMotion={reducedMotion} />
       <div
         ref={htmlPortalRef}
         className="pointer-events-none fixed inset-0 z-20 overflow-hidden"
       />
       <Canvas
+        className="relative z-10 h-full w-full"
         dpr={[1, 1.5]}
         shadows
         eventSource={typeof document !== 'undefined' ? document.body : undefined}
         eventPrefix="client"
         camera={{ position: [2.25, 0.34, 3.05], fov: 35, near: 0.1, far: 40 }}
         gl={{
+          alpha: true,
           antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.14,
         }}
         fallback={
-          <div className="flex h-full w-full items-center justify-center bg-[#05070A] p-6 text-center text-sm text-[#8290A2]">
-            WebGL is unavailable in this browser context.
+          <div
+            aria-hidden="true"
+            className="flex h-full w-full items-center justify-center bg-[#05070A] p-6 text-center text-sm text-[#8290A2]"
+          >
+            3D preview unavailable.
           </div>
         }
       >
@@ -150,6 +167,7 @@ export default function SceneCanvas({ scrollStateRef, freeOrbit, reducedMotion }
 
         <Suspense fallback={null}>
           <StudioEnvironment />
+          <AcousticHalo3D scrollStateRef={scrollStateRef} reducedMotion={reducedMotion} />
           <EarphoneArtifact
             scrollStateRef={scrollStateRef}
             reducedMotion={reducedMotion}
@@ -165,7 +183,7 @@ export default function SceneCanvas({ scrollStateRef, freeOrbit, reducedMotion }
           />
         </Suspense>
 
-        <CameraRig scrollStateRef={scrollStateRef} freeOrbit={freeOrbit} />
+        <CameraRig scrollStateRef={scrollStateRef} freeOrbit={freeOrbit} controlsRef={controlsRef} />
 
         <OrbitControls
           ref={controlsRef}
