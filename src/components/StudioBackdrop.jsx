@@ -70,10 +70,10 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
           el.style.opacity = idx === 0 ? '1' : weight.toFixed(3);
         });
 
-        // Scroll-driven horizontal parallax on colossal behind-the-canvas typography
+        // Scroll-driven horizontal parallax + perspective rake on colossal behind-the-canvas typography
         if (colossalRef.current) {
           const shiftVw = 4 - smoothProgress * 16;
-          colossalRef.current.style.transform = `translate3d(${shiftVw.toFixed(2)}vw, -50%, 0)`;
+          colossalRef.current.style.transform = `rotateX(28deg) translate3d(${shiftVw.toFixed(2)}vw, 0, 10px)`;
         }
 
         // Scroll-driven CAD azimuth tick ring rotation behind the earbud
@@ -132,15 +132,24 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
       {/* Subtle 24px CAD dot-grid softly anchored in studio center */}
       <div className="cad-dot-grid absolute inset-0 opacity-65" />
 
-      {/* Colossal behind-the-canvas hollow stroke typography with scroll-driven horizontal parallax */}
+      {/* Perspective-raked behind-the-canvas hollow stroke typography with scroll-driven horizontal parallax */}
       <div
-        ref={colossalRef}
-        style={{ willChange: 'transform', transform: 'translate3d(4vw, -50%, 0)' }}
-        className="absolute left-0 top-1/2 flex select-none items-center whitespace-nowrap"
+        className="pointer-events-none absolute inset-0 flex items-center justify-start overflow-hidden"
+        style={{ perspective: '380px', transformStyle: 'preserve-3d' }}
       >
-        <span className="colossal-stroke-type font-display text-[clamp(5.2rem,14.5vw,14rem)] font-bold leading-none tracking-[-0.045em]">
-          AETHER // 01
-        </span>
+        <div
+          ref={colossalRef}
+          style={{
+            willChange: 'transform',
+            transform: 'rotateX(28deg) translate3d(4vw, 0, 10px)',
+            transformStyle: 'preserve-3d',
+          }}
+          className="flex select-none items-center whitespace-nowrap"
+        >
+          <span className="colossal-stroke-type font-display text-[clamp(5.2rem,14.5vw,14rem)] font-bold leading-none tracking-[-0.045em]">
+            AETHER // 01
+          </span>
+        </div>
       </div>
 
       {/* Soft, large, diffused CSS spotlight backlight + CAD azimuth ring behind the earbud */}

@@ -6,6 +6,7 @@ import { useGSAP } from '@gsap/react';
 import Lenis from 'lenis';
 import ErrorBoundary from './components/ErrorBoundary';
 import BlobButton from './components/BlobButton';
+import ReservationDrawer from './components/ReservationDrawer';
 import ScrollWordReveal from './components/ScrollWordReveal';
 import SceneCanvas from './three/SceneCanvas';
 
@@ -62,7 +63,8 @@ const SPEC_ROWS = [
 export default function App() {
   const [activeSection, setActiveSection] = useState(0);
   const [freeOrbit, setFreeOrbit] = useState(false);
-  const [reserved, setReserved] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reservation, setReservation] = useState(null);
   const [explodeOverride, setExplodeOverride] = useState(null); // null = scroll-driven, true/false = on-demand
   const [finishOverride, setFinishOverride] = useState(null); // null = scroll-driven, 0 = Carbon Stealth, 1 = Raw Titanium
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -102,6 +104,16 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [freeOrbit]);
+
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (!lenis) return;
+    if (drawerOpen) lenis.stop();
+    else lenis.start();
+    return () => {
+      lenis.start();
+    };
+  }, [drawerOpen]);
 
   useEffect(() => {
     explodeOverrideRef.current = explodeOverride;
@@ -888,22 +900,26 @@ export default function App() {
 
               <div className="mt-5 sm:mt-6 flex items-center gap-3">
                 <BlobButton
-                  variant={reserved ? 'reserved' : 'solid'}
-                  onClick={() => setReserved((r) => !r)}
+                  variant={reservation ? 'reserved' : 'solid'}
+                  onClick={() => setDrawerOpen(true)}
                   className="group flex-1 justify-between gap-2 py-1.5 pl-4 pr-1.5 sm:pl-5 text-xs sm:text-sm font-semibold tracking-[-0.01em] shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
                 >
                   <span className="truncate">
-                    {reserved ? 'Reserved · #A1-0482' : 'Pre-order Batch 01'}
+                    {reservation
+                      ? `Reserved · ${reservation.code}${
+                          reservation.engraving ? ` · ${reservation.engraving}` : ''
+                        }`
+                      : 'Pre-order Batch 01'}
                   </span>
                   <span
                     aria-hidden="true"
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                      reserved
+                      reservation
                         ? 'bg-[#05070A]/14 text-[#05070A]'
                         : 'bg-[#05070A]/10 text-[#05070A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
                     }`}
                   >
-                    {reserved ? (
+                    {reservation ? (
                       <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
                         <path
                           d="M3.5 8.5L6.5 11.5L12.5 4.5"
@@ -938,6 +954,16 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      <ReservationDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeFinish={activeFinish}
+        onSelectFinish={handleFinishSelect}
+        reservation={reservation}
+        onConfirm={(next) => setReservation(next)}
+        onRelease={() => setReservation(null)}
+      />
     </div>
   );
 }
