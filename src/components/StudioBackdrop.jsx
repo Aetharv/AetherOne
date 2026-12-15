@@ -31,6 +31,7 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
   const atmoRefs = useRef([]);
   const colossalRef = useRef(null);
   const spotlightPosRef = useRef(null);
+  const azimuthRingRef = useRef(null);
   const spotlightCyanRef = useRef(null);
   const spotlightAmberRef = useRef(null);
 
@@ -73,6 +74,12 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
         if (colossalRef.current) {
           const shiftVw = 4 - smoothProgress * 16;
           colossalRef.current.style.transform = `translate3d(${shiftVw.toFixed(2)}vw, -50%, 0)`;
+        }
+
+        // Scroll-driven CAD azimuth tick ring rotation behind the earbud
+        if (azimuthRingRef.current) {
+          const rotDeg = reducedMotion ? 0 : smoothProgress * 90;
+          azimuthRingRef.current.style.transform = `translate3d(-50%, -50%, 0) rotate(${rotDeg.toFixed(2)}deg)`;
         }
       }
 
@@ -136,12 +143,36 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
         </span>
       </div>
 
-      {/* Soft, large, diffused CSS spotlight backlight behind the earbud (max opacity 0.22, zero hard edges) */}
+      {/* Soft, large, diffused CSS spotlight backlight + CAD azimuth ring behind the earbud */}
       <div
         ref={spotlightPosRef}
         className="absolute inset-0"
         style={{ willChange: 'transform' }}
       >
+        {/* Pure-CSS 60-division repeating-conic-gradient CAD azimuth ring */}
+        <div
+          ref={azimuthRingRef}
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[72vmin] w-[72vmin] max-h-[680px] max-w-[680px] rounded-full opacity-55 md:left-[58%] md:top-[48%]"
+          style={{
+            transform: 'translate3d(-50%, -50%, 0) rotate(0deg)',
+            willChange: 'transform',
+          }}
+        >
+          <div className="cad-azimuth-ticks absolute inset-0 rounded-full" />
+          <div
+            className="absolute inset-[10%] rounded-full border border-dashed"
+            style={{ borderColor: 'rgb(var(--accent-rgb) / 0.16)' }}
+          />
+          <div
+            className="absolute inset-[24%] rounded-full border"
+            style={{ borderColor: 'rgb(var(--border-rgb) / 0.06)' }}
+          />
+          <span
+            className="absolute left-1/2 top-0 h-2 w-px -translate-x-1/2 -translate-y-1/2"
+            style={{ backgroundColor: 'rgb(var(--accent-rgb) / 0.65)' }}
+          />
+        </div>
+
         <div
           ref={spotlightCyanRef}
           className="absolute left-1/2 top-1/2 h-[92vmin] w-[92vmin] -translate-x-1/2 -translate-y-1/2 rounded-full md:left-[58%] md:top-[48%]"

@@ -2,15 +2,57 @@
 
 :root {
   --bg-void: #05070a;
-  --surface-shell: rgba(255, 255, 255, 0.035);
-  --surface-core: rgba(8, 12, 18, 0.92);
-  --border-hairline: rgba(248, 250, 252, 0.12);
-  --ink-primary: #f8fafc;
-  --ink-muted: #94a3b8;
+  --ink-rgb: 248 250 252;
+  --muted-rgb: 148 163 184;
+  --surface-shell-rgb: 255 255 255;
+  --surface-core-rgb: 8 12 18;
+  --border-rgb: 248 250 252;
+  --accent-rgb: 34 211 238;
+  --emerald-rgb: 46 211 154;
+  --amber-rgb: 245 158 11;
+
+  --surface-shell: rgb(var(--surface-shell-rgb) / 0.035);
+  --surface-core: rgb(var(--surface-core-rgb) / 0.92);
+  --border-hairline: rgb(var(--border-rgb) / 0.12);
+  --ink-primary: rgb(var(--ink-rgb));
+  --ink-muted: rgb(var(--muted-rgb));
   --accent-cyan: #22d3ee;
   --accent-emerald: #2ed39a;
   --accent-amber: #f59e0b;
+  --accent-active: rgb(var(--accent-rgb));
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-blob: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Finish-driven accent tokens: Carbon Stealth (cyan) <-> Raw Titanium (amber) */
+[data-finish="ti"] {
+  --accent-rgb: 245 158 11;
+}
+
+/* View Transitions circular reveal anchored on the clicked finish-switcher pill */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-finish-anim]::view-transition-new(root) {
+  animation: finish-circle 540ms cubic-bezier(0.6, 0.02, 0.34, 1) both;
+}
+
+@keyframes finish-circle {
+  0% {
+    clip-path: circle(0px at var(--ripple-x, 75%) var(--ripple-y, 32px));
+  }
+  22% {
+    clip-path: circle(38px at var(--ripple-x, 75%) var(--ripple-y, 32px));
+  }
+  36% {
+    clip-path: circle(22px at var(--ripple-x, 75%) var(--ripple-y, 32px));
+  }
+  100% {
+    clip-path: circle(var(--ripple-r, 150vmax) at var(--ripple-x, 75%) var(--ripple-y, 32px));
+  }
 }
 
 @layer base {
@@ -91,7 +133,153 @@
   );
 }
 
+/* Pure-CSS 60-division radial CAD azimuth tick ring */
+.cad-azimuth-ticks {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(var(--accent-rgb) / 0.36) 0deg 0.6deg,
+    transparent 0.6deg 6deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 94.5%, #000 95%, #000 98.5%, transparent 99%);
+  mask: radial-gradient(closest-side, transparent 94.5%, #000 95%, #000 98.5%, transparent 99%);
+}
+
+/* Glassmorphic studio card tokens driven by RGB channel triplets */
+.studio-card-shell {
+  border: 1px solid rgb(var(--border-rgb) / 0.1);
+  background: rgb(var(--surface-shell-rgb) / 0.03);
+  transition: border-color 0.45s var(--ease-spring);
+}
+
+.studio-card-shell:hover {
+  border-color: rgb(var(--accent-rgb) / 0.24);
+}
+
+.studio-card-core {
+  border: 1px solid rgb(var(--border-rgb) / 0.1);
+  background: rgb(var(--surface-core-rgb) / 0.94);
+  box-shadow: inset 0 1px 0 rgb(var(--border-rgb) / 0.12);
+}
+
+/* Pointer-origin radial flood button (BlobButton) */
+.bbtn {
+  --bs: 16;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition:
+    color 0.32s ease,
+    border-color 0.32s ease,
+    background-color 0.32s ease,
+    transform 0.25s var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bbtn:active {
+  transform: scale(0.98);
+}
+
+.bbtn--solid {
+  background: rgb(var(--ink-rgb));
+  color: #05070a;
+  border: 1px solid rgb(var(--ink-rgb));
+}
+
+.bbtn--ghost {
+  background: rgb(var(--surface-core-rgb) / 0.92);
+  color: rgb(var(--ink-rgb));
+  border: 1px solid rgb(var(--border-rgb) / 0.18);
+  box-shadow: inset 0 1px 0 rgb(var(--border-rgb) / 0.08);
+}
+
+.bbtn--reserved {
+  background: rgb(var(--emerald-rgb));
+  color: #05070a;
+  border: 1px solid rgb(var(--emerald-rgb));
+  box-shadow: 0 8px 24px rgb(var(--emerald-rgb) / 0.28);
+}
+
+.bbtn__blob {
+  position: absolute;
+  left: var(--bx, 50%);
+  top: var(--by, 50%);
+  z-index: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 46% 54% 52% 48% / 50% 46% 54% 50%;
+  transform: scale(0);
+  transform-origin: 50% 50%;
+  transition:
+    transform 0.55s var(--ease-blob),
+    border-radius 0.6s ease;
+  pointer-events: none;
+}
+
+.bbtn.is-on .bbtn__blob {
+  transform: scale(var(--bs));
+  border-radius: 42% 58% 47% 53% / 54% 43% 57% 46%;
+}
+
+.bbtn--solid .bbtn__blob {
+  background: rgb(var(--accent-rgb));
+}
+
+.bbtn--ghost .bbtn__blob {
+  background: rgb(var(--ink-rgb));
+}
+
+.bbtn--reserved .bbtn__blob {
+  background: rgb(var(--ink-rgb));
+}
+
+.bbtn__label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: inherit;
+  gap: inherit;
+  transition: color 0.3s ease;
+}
+
+.bbtn--ghost.is-on .bbtn__label {
+  color: #05070a;
+}
+
+.bbtn--ghost.is-on {
+  border-color: rgb(var(--ink-rgb));
+}
+
+.bbtn--solid.is-on {
+  border-color: rgb(var(--accent-rgb));
+}
+
+/* Masked scroll-triggered word reveal (transform + opacity only) */
+.scroll-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.06em;
+  margin-bottom: -0.06em;
+}
+
+.scroll-word__inner {
+  display: inline-block;
+  transform-origin: left bottom;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .bbtn__blob {
+    transition: none !important;
+  }
   *,
   *::before,
   *::after {
