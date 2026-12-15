@@ -2,20 +2,22 @@
 
 :root {
   --bg-void: #05070a;
-  --surface-glass: rgba(9, 13, 19, 0.78);
-  --border-hairline: rgba(248, 250, 252, 0.14);
+  --surface-shell: rgba(255, 255, 255, 0.035);
+  --surface-core: rgba(8, 12, 18, 0.92);
+  --border-hairline: rgba(248, 250, 252, 0.12);
   --ink-primary: #f8fafc;
   --ink-muted: #94a3b8;
   --accent-cyan: #22d3ee;
   --accent-emerald: #2ed39a;
   --accent-amber: #f59e0b;
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
   html {
     background-color: var(--bg-void);
     color: var(--ink-primary);
-    font-family: "Archivo", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: auto;
     overscroll-behavior: none;
   }
@@ -31,7 +33,8 @@
   h2,
   h3,
   .font-display {
-    font-family: "Archivo", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    text-wrap: balance;
   }
 
   .font-mono-spec {
@@ -41,6 +44,25 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Fluid typographic hierarchy */
+.type-hero {
+  font-size: clamp(2.5rem, 1.85rem + 2.4vw, 3.85rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+
+.type-section {
+  font-size: clamp(1.375rem, 1.15rem + 0.85vw, 1.75rem);
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+
+.type-body {
+  font-size: clamp(0.9375rem, 0.9rem + 0.18vw, 1rem);
+  line-height: 1.58;
+  max-width: 44ch;
 }
 
 /* Colossal hollow outline display typography behind the transparent 3D Canvas */

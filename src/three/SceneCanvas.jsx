@@ -179,6 +179,7 @@ export default function SceneCanvas({ scrollStateRef, freeOrbit, reducedMotion }
             scale={6.5}
             blur={2.4}
             far={3.5}
+            resolution={256}
             color="#020408"
           />
         </Suspense>

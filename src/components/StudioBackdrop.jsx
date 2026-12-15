@@ -1,6 +1,17 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 
+const ATMO_GRADIENTS = [
+  // 0: #hero — Deep slate-blue
+  'radial-gradient(64% 64% at 58% 48%, #122642 0%, #081223 48%, #04070e 100%)',
+  // 1: #deconstruct — High-contrast CAD blueprint indigo
+  'radial-gradient(64% 64% at 58% 48%, #1b2c78 0%, #0c143a 48%, #040614 100%)',
+  // 2: #materials — Warm metallic bronze-charcoal
+  'radial-gradient(64% 64% at 58% 48%, #3b2414 0%, #18100b 48%, #060505 100%)',
+  // 3: #specs — Stark obsidian
+  'radial-gradient(64% 64% at 58% 48%, #11141a 0%, #07080b 48%, #020304 100%)',
+];
+
 function Crosshair({ className = '' }) {
   return (
     <svg
@@ -17,7 +28,7 @@ function Crosshair({ className = '' }) {
 }
 
 export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
-  const stageRef = useRef(null);
+  const atmoRefs = useRef([]);
   const colossalRef = useRef(null);
   const spotlightPosRef = useRef(null);
   const spotlightCyanRef = useRef(null);
@@ -26,44 +37,64 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
   useEffect(() => {
     let smoothProgress = scrollStateRef.current.scrollProgress || 0;
     let smoothTiMix = scrollStateRef.current.tiMix || 0;
-    let smoothOffsetX = scrollStateRef.current.modelOffsetX || 0.25;
+    let smoothOffsetX = scrollStateRef.current.modelOffsetX ?? 0.25;
 
-    const tick = () => {
+    let lastProgress = -1;
+    let lastTiMix = -1;
+    let lastOffsetX = -999;
+
+    const applyUpdates = (force = false) => {
       const s = scrollStateRef.current;
+      const targetP = s.scrollProgress || 0;
+      const targetTi = s.tiMix || 0;
+      const targetX = s.modelOffsetX ?? 0.25;
 
-      // Scroll-reactive atmospheric gradient (driven smoothly via GSAP ScrollTrigger proxy)
-      if (stageRef.current) {
-        stageRef.current.style.background = `
-          radial-gradient(64% 64% at 58% 48%, ${s.atmoCore} 0%, ${s.atmoMid} 48%, ${s.atmoEdge} 100%)
-        `;
+      const lerpFactor = reducedMotion ? 1 : 0.16;
+      smoothProgress += (targetP - smoothProgress) * lerpFactor;
+      smoothTiMix += (targetTi - smoothTiMix) * lerpFactor;
+      smoothOffsetX += (targetX - smoothOffsetX) * lerpFactor;
+
+      const pChanged = force || Math.abs(smoothProgress - lastProgress) > 0.0004;
+      const tiChanged = force || Math.abs(smoothTiMix - lastTiMix) > 0.0008;
+      const xChanged = force || Math.abs(smoothOffsetX - lastOffsetX) > 0.0008;
+
+      if (pChanged) {
+        lastProgress = smoothProgress;
+
+        // GPU-composited opacity crossfade across the 4 pre-painted atmospheric layers (zero repaint!)
+        const scaled = smoothProgress * 3;
+        atmoRefs.current.forEach((el, idx) => {
+          if (!el) return;
+          const weight = Math.max(0, 1 - Math.abs(scaled - idx));
+          el.style.opacity = idx === 0 ? '1' : weight.toFixed(3);
+        });
+
+        // Scroll-driven horizontal parallax on colossal behind-the-canvas typography
+        if (colossalRef.current) {
+          const shiftVw = 4 - smoothProgress * 16;
+          colossalRef.current.style.transform = `translate3d(${shiftVw.toFixed(2)}vw, -50%, 0)`;
+        }
       }
 
-      // Soft diffused CSS spotlight backlight tracking earbud position & finish (opacity: 0.22)
-      smoothTiMix += ((s.tiMix || 0) - smoothTiMix) * (reducedMotion ? 1 : 0.12);
-      smoothOffsetX += ((s.modelOffsetX ?? 0.25) - smoothOffsetX) * (reducedMotion ? 1 : 0.12);
-
-      if (spotlightCyanRef.current && spotlightAmberRef.current) {
-        spotlightCyanRef.current.style.opacity = ((1 - smoothTiMix) * 0.22).toFixed(3);
-        spotlightAmberRef.current.style.opacity = (smoothTiMix * 0.22).toFixed(3);
+      if (tiChanged) {
+        lastTiMix = smoothTiMix;
+        if (spotlightCyanRef.current && spotlightAmberRef.current) {
+          spotlightCyanRef.current.style.opacity = ((1 - smoothTiMix) * 0.22).toFixed(3);
+          spotlightAmberRef.current.style.opacity = (smoothTiMix * 0.22).toFixed(3);
+        }
       }
 
-      if (spotlightPosRef.current) {
+      if (xChanged && spotlightPosRef.current) {
+        lastOffsetX = smoothOffsetX;
         const isMobile = window.innerWidth < 768;
         const shiftVw = isMobile ? 0 : (smoothOffsetX - 0.25) * 16;
         const shiftVh = isMobile ? -14 : 0;
         spotlightPosRef.current.style.transform = `translate3d(${shiftVw.toFixed(2)}vw, ${shiftVh}vh, 0)`;
       }
-
-      // Scroll-driven horizontal parallax on colossal behind-the-canvas typography
-      if (colossalRef.current) {
-        const targetP = s.scrollProgress || 0;
-        smoothProgress += (targetP - smoothProgress) * (reducedMotion ? 1 : 0.14);
-        const shiftVw = 4 - smoothProgress * 16;
-        colossalRef.current.style.transform = `translate3d(${shiftVw.toFixed(2)}vw, -50%, 0)`;
-      }
     };
 
-    tick();
+    applyUpdates(true);
+    const tick = () => applyUpdates(false);
     gsap.ticker.add(tick);
     return () => {
       gsap.ticker.remove(tick);
@@ -72,10 +103,25 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
 
   return (
     <div
-      ref={stageRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#040811]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#04070e]"
     >
+      {/* Pre-composited GPU-only scroll atmosphere layers (crossfaded via opacity only) */}
+      {ATMO_GRADIENTS.map((bg, idx) => (
+        <div
+          key={idx}
+          ref={(el) => {
+            atmoRefs.current[idx] = el;
+          }}
+          className="absolute inset-0"
+          style={{
+            background: bg,
+            opacity: idx === 0 ? 1 : 0,
+            willChange: idx === 0 ? 'auto' : 'opacity',
+          }}
+        />
+      ))}
+
       {/* Subtle 24px CAD dot-grid softly anchored in studio center */}
       <div className="cad-dot-grid absolute inset-0 opacity-65" />
 
@@ -101,6 +147,7 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
           className="absolute left-1/2 top-1/2 h-[92vmin] w-[92vmin] -translate-x-1/2 -translate-y-1/2 rounded-full md:left-[58%] md:top-[48%]"
           style={{
             opacity: 0.22,
+            willChange: 'opacity',
             background:
               'radial-gradient(circle, rgba(34, 211, 238, 0.95) 0%, rgba(56, 189, 248, 0.42) 32%, rgba(14, 116, 144, 0.12) 56%, transparent 74%)',
           }}
@@ -110,6 +157,7 @@ export default function StudioBackdrop({ scrollStateRef, reducedMotion }) {
           className="absolute left-1/2 top-1/2 h-[92vmin] w-[92vmin] -translate-x-1/2 -translate-y-1/2 rounded-full md:left-[58%] md:top-[48%]"
           style={{
             opacity: 0,
+            willChange: 'opacity',
             background:
               'radial-gradient(circle, rgba(251, 191, 36, 0.95) 0%, rgba(245, 158, 11, 0.42) 32%, rgba(180, 83, 9, 0.12) 56%, transparent 74%)',
           }}

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useGSAP } from '@gsap/react';
 import Lenis from 'lenis';
 import ErrorBoundary from './components/ErrorBoundary';
 import SceneCanvas from './three/SceneCanvas';
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 const SECTIONS = [
   { id: 'hero', code: '01', label: 'Overview' },
@@ -63,6 +64,9 @@ export default function App() {
   const [finishOverride, setFinishOverride] = useState(null); // null = scroll-driven, 0 = Carbon Stealth, 1 = Raw Titanium
   const [reducedMotion, setReducedMotion] = useState(false);
 
+  const appRef = useRef(null);
+  const scrollRootRef = useRef(null);
+  const cardRefs = useRef([]);
   const lenisRef = useRef(null);
   const progressBarRef = useRef(null);
   const explodeOverrideRef = useRef(null);
@@ -139,7 +143,7 @@ export default function App() {
     }
   }, [finishOverride]);
 
-  // Single gsap.ticker loop syncing Lenis + master GSAP ScrollTrigger timeline (scrub: 1)
+  // Single gsap.ticker loop syncing Lenis smooth scroll + ScrollTrigger updates
   useEffect(() => {
     const lenis = new Lenis({
       duration: reducedMotion ? 0.01 : 1.15,
@@ -159,7 +163,18 @@ export default function App() {
     gsap.ticker.add(onTick);
     gsap.ticker.lagSmoothing(0);
 
-    const ctx = gsap.context(() => {
+    return () => {
+      gsap.ticker.remove(onTick);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, [reducedMotion]);
+
+  // Master GSAP ScrollTrigger timeline + GPU-composited card reveals via @gsap/react
+  useGSAP(
+    () => {
+      gsap.config({ force3D: true });
+
       const proxy = scrollProxyRef.current;
       Object.assign(proxy, HERO_POSE);
 
@@ -204,10 +219,12 @@ export default function App() {
 
       const tl = gsap.timeline({
         scrollTrigger: {
-          trigger: '#showcase-scroll-root',
+          trigger: scrollRootRef.current || '#showcase-scroll-root',
           start: 'top top',
           end: 'bottom bottom',
-          scrub: 1,
+          scrub: 0.65,
+          fastScrollEnd: true,
+          invalidateOnRefresh: true,
           onUpdate: (self) => {
             scrollStateRef.current.scrollProgress = self.progress;
             if (progressBarRef.current) {
@@ -320,15 +337,41 @@ export default function App() {
           onEnterBack: onSectionChange,
         });
       });
-    });
 
-    return () => {
-      ctx.revert();
-      gsap.ticker.remove(onTick);
-      lenis.destroy();
-      lenisRef.current = null;
-    };
-  }, [reducedMotion]);
+      // GPU-composited card entrance reveals (transform + opacity only)
+      if (!reducedMotion) {
+        cardRefs.current.forEach((card) => {
+          if (!card) return;
+          gsap.fromTo(
+            card,
+            { y: 20, opacity: 0.25 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.65,
+              ease: 'power3.out',
+              scrollTrigger: {
+                trigger: card,
+                start: 'top 92%',
+                toggleActions: 'play none none reverse',
+                fastScrollEnd: true,
+              },
+            }
+          );
+        });
+      }
+
+      let cancelled = false;
+      document.fonts?.ready?.then(() => {
+        if (!cancelled) ScrollTrigger.refresh();
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    },
+    { scope: appRef, dependencies: [reducedMotion], revertOnUpdate: true }
+  );
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
@@ -356,7 +399,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative bg-[#05070A] text-[#F8FAFC]">
+    <div ref={appRef} className="relative bg-[#05070A] text-[#F8FAFC]">
       {/* Razor-thin Scroll Progress Bar */}
       <div
         aria-hidden="true"
@@ -364,7 +407,11 @@ export default function App() {
       >
         <div
           ref={progressBarRef}
-          style={{ transform: 'scaleX(0)', transformOrigin: 'left center' }}
+          style={{
+            transform: 'scaleX(0)',
+            transformOrigin: 'left center',
+            willChange: 'transform',
+          }}
           className="h-full w-full bg-gradient-to-r from-cyan-400 via-[#2ED39A] to-amber-400 shadow-[0_0_10px_rgba(34,211,238,0.65)]"
         />
       </div>
@@ -397,19 +444,19 @@ export default function App() {
         </button>
 
         {/* Top-Right Interactive Pill: Exploded View + Finish Switcher + Free Orbit */}
-        <div className="pointer-events-auto flex flex-nowrap items-center gap-0.5 rounded-full border border-white/15 bg-[#090D13]/84 p-1 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.45)] sm:gap-1">
+        <div className="pointer-events-auto flex flex-nowrap items-center gap-0.5 rounded-full border border-white/15 bg-[#090D13]/88 p-1 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_32px_rgba(0,0,0,0.45)] sm:gap-1">
           <button
             type="button"
             onClick={toggleExploded}
             aria-pressed={isExploded}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-[11px] ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-[11px] ${
               isExploded
-                ? 'bg-[#2ED39A]/18 text-[#2ED39A]'
+                ? 'bg-[#2ED39A]/18 text-[#2ED39A] shadow-[inset_0_1px_0_rgba(46,211,154,0.22)]'
                 : 'text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
+              className={`h-1.5 w-1.5 rounded-full transition-shadow duration-500 ${
                 isExploded ? 'bg-[#2ED39A] shadow-[0_0_8px_#2ED39A]' : 'bg-white/30'
               }`}
             />
@@ -431,9 +478,9 @@ export default function App() {
                   type="button"
                   onClick={() => setFinishOverride(fin.value)}
                   aria-pressed={selected}
-                  className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px] ${
+                  className={`flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 font-mono-spec text-[10px] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px] ${
                     selected
-                      ? 'bg-white/14 text-[#F8FAFC]'
+                      ? 'bg-white/14 text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                       : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                   }`}
                 >
@@ -451,9 +498,9 @@ export default function App() {
             type="button"
             onClick={() => setFreeOrbit((v) => !v)}
             aria-pressed={freeOrbit}
-            className={`whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:px-3 sm:py-1.5 sm:text-[11px] ${
+            className={`whitespace-nowrap rounded-full px-2.5 py-1 font-mono-spec text-[10px] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:px-3 sm:py-1.5 sm:text-[11px] ${
               freeOrbit
-                ? 'bg-cyan-400/20 text-cyan-300'
+                ? 'bg-cyan-400/20 text-cyan-300 shadow-[inset_0_1px_0_rgba(34,211,238,0.22)]'
                 : 'text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
@@ -544,8 +591,9 @@ export default function App() {
         })}
       </nav>
 
-      {/* 4 Full-Viewport (100vh) Scroll Sections (pointer-events-none wrappers) */}
+      {/* 4 Full-Viewport (100dvh) Scroll Sections (pointer-events-none wrappers) */}
       <main
+        ref={scrollRootRef}
         id="showcase-scroll-root"
         className={`pointer-events-none relative z-10 ${
           freeOrbit
@@ -556,30 +604,44 @@ export default function App() {
         {/* Section 1 (#hero) */}
         <section
           id="hero"
-          className="pointer-events-none flex h-screen items-end px-6 pb-16 pt-24 sm:px-10 lg:items-center lg:pb-0"
+          className="pointer-events-none flex min-h-[100dvh] h-[100dvh] items-end px-6 pb-16 pt-24 sm:px-10 lg:items-center lg:pb-0"
         >
           <div className="pointer-events-auto max-w-md border-l border-white/20 pl-5 sm:pl-6">
             <div className="font-mono-spec text-xs text-[#94A3B8]">
               01 / Acoustic Reference Instrument
             </div>
-            <h1 className="mt-2 font-display text-5xl font-semibold tracking-[-0.04em] text-[#F8FAFC] sm:text-6xl">
+            <h1 className="type-hero mt-2 font-display font-semibold tracking-[-0.04em] text-[#F8FAFC]">
               Aether One
             </h1>
-            <p className="mt-4 text-sm leading-relaxed text-[#CBD5E1] sm:text-base">
+            <p className="type-body mt-4 max-w-[44ch] text-[#CBD5E1]">
               Satin-matte charcoal polycarbonate and brushed Grade 5 titanium monocoque, tuned around a compact 11 mm dynamic transducer.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => scrollToSection('deconstruct')}
-                className="rounded-full bg-[#F8FAFC] px-5 py-2.5 text-sm font-semibold tracking-[-0.01em] text-[#05070A] transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="group inline-flex items-center gap-3 rounded-full bg-[#F8FAFC] py-1.5 pl-5 pr-1.5 text-sm font-semibold tracking-[-0.01em] text-[#05070A] shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
-                Dissect layers
+                <span>Dissect layers</span>
+                <span
+                  aria-hidden="true"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#05070A]/10 text-[#05070A] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                    <path
+                      d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection('specs')}
-                className="rounded-full border border-white/20 bg-[#090D13]/75 px-5 py-2.5 font-mono-spec text-xs text-[#F8FAFC] backdrop-blur-md transition-colors hover:border-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="rounded-full border border-white/18 bg-[#090D13]/92 px-5 py-2.5 font-mono-spec text-xs text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-white/40 hover:bg-[#0D131C] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 Read specs
               </button>
@@ -590,117 +652,170 @@ export default function App() {
         {/* Section 2 (#deconstruct) */}
         <section
           id="deconstruct"
-          className="pointer-events-none flex h-screen items-end px-6 pb-14 pt-24 sm:px-10"
+          className="pointer-events-none flex min-h-[100dvh] h-[100dvh] items-end px-6 pb-14 pt-24 sm:px-10"
         >
-          <article className="pointer-events-auto max-w-md rounded-2xl border border-white/15 bg-[#090D13]/82 p-6 backdrop-blur-xl">
-            <div className="flex items-center justify-between font-mono-spec text-[11px] text-[#94A3B8]">
-              <span>02 / Coaxial Stack</span>
-              <span className="text-[#2ED39A]">Z-axis +1.60 u</span>
+          <article
+            ref={(el) => {
+              cardRefs.current[0] = el;
+            }}
+            className="pointer-events-auto max-w-md rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
+          >
+            <div className="rounded-[calc(1.5rem-0.375rem)] border border-white/10 bg-[#080C12]/94 p-5 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              <div className="flex items-center justify-between font-mono-spec text-[11px] text-[#94A3B8]">
+                <span>02 / Coaxial Stack</span>
+                <span className="text-[#2ED39A]">Z-axis +1.60 u</span>
+              </div>
+              <h2 className="type-section mt-2 font-display font-semibold tracking-[-0.025em] text-[#F8FAFC]">
+                Five-layer architecture
+              </h2>
+              <p className="type-body mt-2.5 text-[#CBD5E1]">
+                Acoustic chamber, 11 mm titanium transducer, solid-state cell, and six-layer neural PCB separate cleanly along one datum axis.
+              </p>
             </div>
-            <h2 className="mt-2 font-display text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
-              Five-layer architecture
-            </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#CBD5E1]">
-              Acoustic chamber, 11 mm titanium transducer, solid-state cell, and six-layer neural PCB separate cleanly along one datum axis.
-            </p>
           </article>
         </section>
 
         {/* Section 3 (#materials) */}
         <section
           id="materials"
-          className="pointer-events-none flex h-screen items-end justify-start px-6 pb-14 pt-24 sm:px-10 lg:items-center lg:pb-0"
+          className="pointer-events-none flex min-h-[100dvh] h-[100dvh] items-end justify-start px-6 pb-14 pt-24 sm:px-10 lg:items-center lg:pb-0"
         >
-          <article className="pointer-events-auto max-w-xs sm:max-w-sm rounded-2xl border border-white/15 bg-[#090D13]/82 p-5 sm:p-6 backdrop-blur-xl">
-            <div className="font-mono-spec text-[11px] text-[#94A3B8]">
-              03 / Surface Metallurgy
+          <article
+            ref={(el) => {
+              cardRefs.current[1] = el;
+            }}
+            className="pointer-events-auto max-w-xs sm:max-w-sm rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
+          >
+            <div className="rounded-[calc(1.5rem-0.375rem)] border border-white/10 bg-[#080C12]/94 p-5 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              <div className="font-mono-spec text-[11px] text-[#94A3B8]">
+                03 / Surface Metallurgy
+              </div>
+              <h2 className="type-section mt-2 font-display font-semibold tracking-[-0.025em] text-[#F8FAFC]">
+                Carbon Stealth to Raw Titanium
+              </h2>
+              <p className="type-body mt-2.5 text-[#CBD5E1]">
+                Continuous shader transition from satin-matte charcoal polycarbonate to machined Grade 5 brushed titanium under dual cyan and amber rim strobes.
+              </p>
+              <dl className="mt-4 sm:mt-5 grid grid-cols-2 gap-3 border-t border-white/12 pt-3.5 sm:pt-4 font-mono-spec text-xs tabular-nums">
+                <div>
+                  <dt className="text-[10px] text-[#94A3B8]">Metalness</dt>
+                  <dd className="mt-0.5 text-[#F8FAFC]">
+                    {activeFinish === 0 ? '0.18' : '0.92'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] text-[#94A3B8]">Roughness</dt>
+                  <dd className="mt-0.5 text-[#F8FAFC]">
+                    {activeFinish === 0 ? '0.34' : '0.22'}
+                  </dd>
+                </div>
+              </dl>
             </div>
-            <h2 className="mt-2 font-display text-xl sm:text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
-              Carbon Stealth to Raw Titanium
-            </h2>
-            <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-[#CBD5E1]">
-              Continuous shader transition from satin-matte charcoal polycarbonate to machined Grade 5 brushed titanium under dual cyan and amber rim strobes.
-            </p>
-            <dl className="mt-4 sm:mt-5 grid grid-cols-2 gap-3 border-t border-white/12 pt-3.5 sm:pt-4 font-mono-spec text-xs tabular-nums">
-              <div>
-                <dt className="text-[10px] text-[#94A3B8]">Metalness</dt>
-                <dd className="mt-0.5 text-[#F8FAFC]">
-                  {activeFinish === 0 ? '0.18' : '0.92'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[10px] text-[#94A3B8]">Roughness</dt>
-                <dd className="mt-0.5 text-[#F8FAFC]">
-                  {activeFinish === 0 ? '0.34' : '0.22'}
-                </dd>
-              </div>
-            </dl>
           </article>
         </section>
 
         {/* Section 4 (#specs) */}
         <section
           id="specs"
-          className="pointer-events-none flex h-screen items-end px-4 pb-14 pt-20 sm:px-10 lg:items-center lg:py-20"
+          className="pointer-events-none flex min-h-[100dvh] h-[100dvh] items-end px-4 pb-14 pt-20 sm:px-10 lg:items-center lg:py-20"
         >
-          <div className="pointer-events-auto w-full max-w-sm lg:max-w-md rounded-2xl border border-white/16 bg-[#090D13]/82 p-5 sm:p-6 lg:p-7 backdrop-blur-2xl shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
-            <div className="flex items-baseline justify-between gap-4">
-              <div>
-                <div className="font-mono-spec text-[11px] text-[#94A3B8]">
-                  04 / Technical Sheet
-                </div>
-                <h2 className="mt-1 font-display text-xl sm:text-2xl font-semibold tracking-[-0.025em] text-[#F8FAFC]">
-                  Aether One
-                </h2>
-              </div>
-              <span className="font-mono-spec text-lg sm:text-xl font-medium text-[#F8FAFC] tabular-nums">
-                $390
-              </span>
-            </div>
-
-            <dl className="mt-4 sm:mt-5 divide-y divide-white/10 border-y border-white/14">
-              {SPEC_ROWS.map((row) => {
-                const displayVal =
-                  row.label === 'Enclosure'
-                    ? activeFinish === 0
-                      ? 'Satin-matte Carbon Stealth'
-                      : 'Brushed Grade 5 Titanium'
-                    : row.value;
-                return (
-                  <div
-                    key={row.label}
-                    className="flex items-center justify-between gap-3 py-2 sm:py-2.5 text-xs"
-                  >
-                    <dt className="shrink-0 whitespace-nowrap font-mono-spec text-[10px] sm:text-[11px] text-[#94A3B8]">
-                      {row.label}
-                    </dt>
-                    <dd className="font-mono-spec text-[10px] sm:text-[11px] font-medium text-[#F8FAFC] text-right tabular-nums">
-                      {displayVal}
-                    </dd>
+          <div
+            ref={(el) => {
+              cardRefs.current[2] = el;
+            }}
+            className="pointer-events-auto w-full max-w-sm lg:max-w-md rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.62)]"
+          >
+            <div className="rounded-[calc(1.5rem-0.375rem)] border border-white/10 bg-[#080C12]/94 p-5 sm:p-6 lg:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              <div className="flex items-baseline justify-between gap-4">
+                <div>
+                  <div className="font-mono-spec text-[11px] text-[#94A3B8]">
+                    04 / Technical Sheet
                   </div>
-                );
-              })}
-            </dl>
+                  <h2 className="type-section mt-1 font-display font-semibold tracking-[-0.025em] text-[#F8FAFC]">
+                    Aether One
+                  </h2>
+                </div>
+                <span className="font-mono-spec text-lg sm:text-xl font-medium text-[#F8FAFC] tabular-nums">
+                  $390
+                </span>
+              </div>
 
-            <div className="mt-5 sm:mt-6 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setReserved((r) => !r)}
-                className={`flex-1 rounded-full px-4 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-semibold tracking-[-0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                  reserved
-                    ? 'bg-[#2ED39A] text-[#05070A]'
-                    : 'bg-[#F8FAFC] text-[#05070A] hover:bg-white'
-                }`}
-              >
-                {reserved ? 'Reserved · #A1-0482' : 'Pre-order Batch 01'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFreeOrbit(true)}
-                className="rounded-full border border-white/20 bg-white/5 px-3.5 py-2.5 sm:px-4 sm:py-3 font-mono-spec text-[11px] sm:text-xs text-[#F8FAFC] transition-colors hover:border-white/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-              >
-                Inspect 3D
-              </button>
+              <dl className="mt-4 sm:mt-5 divide-y divide-white/10 border-y border-white/14">
+                {SPEC_ROWS.map((row) => {
+                  const displayVal =
+                    row.label === 'Enclosure'
+                      ? activeFinish === 0
+                        ? 'Satin-matte Carbon Stealth'
+                        : 'Brushed Grade 5 Titanium'
+                      : row.value;
+                  return (
+                    <div
+                      key={row.label}
+                      className="flex items-center justify-between gap-4 py-2 sm:py-2.5 text-xs"
+                    >
+                      <dt className="shrink-0 whitespace-nowrap font-mono-spec text-[11px] text-[#94A3B8]">
+                        {row.label}
+                      </dt>
+                      <dd className="font-mono-spec text-[11px] font-medium text-[#F8FAFC] text-right tabular-nums">
+                        {displayVal}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+
+              <div className="mt-5 sm:mt-6 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReserved((r) => !r)}
+                  className={`group flex flex-1 items-center justify-between gap-2 rounded-full py-1.5 pl-4 pr-1.5 sm:pl-5 text-xs sm:text-sm font-semibold tracking-[-0.01em] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    reserved
+                      ? 'bg-[#2ED39A] text-[#05070A] shadow-[0_8px_24px_rgba(46,211,154,0.28)]'
+                      : 'bg-[#F8FAFC] text-[#05070A] hover:bg-white shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
+                  }`}
+                >
+                  <span className="truncate">
+                    {reserved ? 'Reserved · #A1-0482' : 'Pre-order Batch 01'}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                      reserved
+                        ? 'bg-[#05070A]/14 text-[#05070A]'
+                        : 'bg-[#05070A]/10 text-[#05070A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
+                    }`}
+                  >
+                    {reserved ? (
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                        <path
+                          d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                        <path
+                          d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFreeOrbit(true)}
+                  className="rounded-full border border-white/18 bg-white/5 px-3.5 py-2.5 sm:px-4 sm:py-3 font-mono-spec text-[11px] sm:text-xs text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-white/35 hover:bg-white/10 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                >
+                  Inspect 3D
+                </button>
+              </div>
             </div>
           </div>
         </section>
